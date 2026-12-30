@@ -1,0 +1,245 @@
+<!doctype html><html lang="zh"><meta charset=utf-8><meta name=viewport content="width=device-width, initial-scale=1"><title>研记 · 科研工作台</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f5f6f8;color:#1c3042;font:15px/1.7 "Microsoft YaHei",sans-serif}header,nav,.line{display:flex;align-items:center;gap:10px;flex-wrap:wrap}header{background:#142f39;color:white;padding:17px 4%}header strong{font-size:21px;letter-spacing:2px}small,.muted{color:#657687}header small{color:#aec9cc}i{flex:1}button,input,select,textarea{font:inherit;color:inherit;border:1px solid #d9e1e5;background:white;border-radius:8px;padding:8px 13px;max-width:100%}button{cursor:pointer;font-size:14px}button:hover,.chosen{background:#e3f4ef;color:#096858;border-color:#6cb6a6}.primary{background:#087764;color:white;border-color:#087764}header button{background:transparent;border-color:#49636a}main{max-width:1380px;margin:auto;padding:24px 4%}nav{margin-bottom:20px}nav button{font-size:16px;font-weight:bold}section{display:grid;grid-template-columns:31% minmax(0,1fr);gap:20px}aside,article,dialog{background:white;border:1px solid #dfe5ea;border-radius:14px;padding:20px}article{padding:28px;overflow-wrap:anywhere}aside{align-self:start}aside button,aside input,aside select,textarea,label input,label select{width:100%;margin-bottom:10px}aside button{text-align:left;overflow-wrap:anywhere;padding:14px}aside small{display:block;margin-top:4px}h2,h3{margin:0 0 14px}h3{font-size:15px;margin-top:20px;color:#087764}pre{white-space:pre-wrap;overflow-wrap:anywhere;font:inherit;margin:4px 0 14px}hr{border:0;border-top:1px solid #e7ebef;margin:22px 0}dialog{width:min(720px,95vw);max-height:92vh;color:inherit;padding:26px}dialog::backdrop{background:#10263566}label{display:block;font-weight:bold}label>*{font-weight:400;margin-top:5px}textarea{resize:vertical}footer{position:sticky;bottom:-26px;padding:15px 0;background:white;text-align:right}.danger{color:#ad4141}.empty{padding:45px 6%}.tag{color:#087764;background:#ecf7f4;padding:4px 9px;border-radius:6px}#toast{position:fixed;bottom:25px;left:50%;transform:translateX(-50%);background:#15383b;color:white;padding:9px 22px;border-radius:10px} @media(max-width:760px){section{display:block}aside{max-height:42vh;overflow:auto;margin-bottom:12px}article{padding:17px}}
+
+#projects{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:16px}#projects button{text-align:left}
+#projects small{display:block}#list{max-height:60vh;overflow:auto}
+.rich img{max-width:100%;max-height:620px;display:block;margin:12px auto}
+.rich{overflow:auto}.rich table{border-collapse:collapse;width:100%;margin:12px 0}.rich td,.rich th{border:1px solid #cad9dc;padding:8px;text-align:left;white-space:pre-wrap}.rich th{background:#edf6f4}
+.tools{display:flex;gap:6px;flex-wrap:wrap;margin:8px 0}#fbody{font:15px/1.7 'Microsoft YaHei';min-height:320px}dialog:has(#fbody){width:min(970px,96vw)}
+
+#tree:not([hidden]){background:white;border:1px solid #dee6e8;border-radius:14px;margin:0 0 18px;padding:6px 18px}
+.level{display:grid;grid-template-columns:100px 1fr;align-items:baseline;padding:9px 0;gap:8px}
+.level+.level{border-top:1px solid #eff2f4}
+.level strong{font-size:14px;color:#455c6a}
+.level button{padding:5px 10px;border-color:transparent;background:#f4f6f8}
+.level button.chosen{background:#087764;color:white}
+.level button span{margin-left:7px;font:12px system-ui;opacity:.78}
+.level button:hover{border-color:#087764}
+.level .line{gap:6px}
+#found{margin-bottom:10px;display:flex;align-items:center;justify-content:space-between}
+#found button{width:auto;padding:3px 8px;margin:0}
+aside button{overflow-wrap:anywhere}
+#detail h2{overflow-wrap:anywhere}
+@media(max-width:760px){.level{grid-template-columns:1fr}.level .line{overflow:auto;flex-wrap:nowrap}.level button{white-space:nowrap}#tree:not([hidden]){padding:4px 12px}}
+button:disabled{opacity:.45;cursor:not-allowed}#fields{overflow-wrap:anywhere}</style>
+<header><strong>研记</strong><small>科研工作台　/　本机存储</small><i></i><button id=bin onclick="openBin()">回收站</button><button onclick="backup()">导出备份</button><button onclick="$('file').click()">恢复备份</button><input hidden type=file id=file accept=".json"></header>
+<main><nav><button id=ex onclick="switchTo('experiments')"></button><button id=ru onclick="switchTo('rules')"></button><i></i><button id=importer onclick="importBox()">AI 整理入库</button><button class=primary id=add onclick="edit()"></button></nav>
+<div id=projects></div><div id=tree></div><section><aside><input id=q placeholder="搜索标题、配置、路径、记录…" oninput="render()"><select id=status onchange="render()"><option value="">全部状态</option><option>计划中</option><option>进行中</option><option>已完成</option><option>已暂停</option></select><div id=found><small id=total></small><button onclick="switchTo(mode)">清空筛选</button></div><div id=list></div></aside><article id=detail>正在加载…</article></section></main>
+<dialog id=modal><form id=form><div id=fields></div><footer><button type=button onclick="$('modal').close()">取消</button> <button class=primary id=ok>保存</button></footer></form></dialog><div hidden id=toast></div>
+<script>
+const $=id=>document.getElementById(id),esc=s=>String(s??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;')
+let project='',db,mode='experiments',current,timer,busy=false
+const labels={title:'实验名称',project:'所属项目',domain:'一级方向 · 研究大类',branch:'二级方向 · 细分任务',topic:'三级方向 · 专题或实验系列',group:'原实验分组',status:'状态',aim:'目的与假设',config:'实验配置与运行命令',code:'代码路径 / Git 版本',result:'数据与结果位置',summary:'主要结果与结论',next:'下一步',partners:'关联项目（多个用逗号隔开）',interaction:'跨项目协作与交接记录',log:'实验记录',body:'执行准则'}
+const exp=()=>mode==='experiments', nameOf=()=>exp()?'实验':'准则',date=()=>new Date().toLocaleString('zh-CN',{hour12:false})
+function toast(t){$('toast').textContent=t;$('toast').hidden=false;clearTimeout(timer);timer=setTimeout(()=>$('toast').hidden=true,2500)}
+function switchTo(m){mode=m;project='';current=null;path=[];$('q').value=$('status').value='';render()}
+function render(){
+$('bin').textContent='回收站（'+(db.trash||[]).length+'）'
+$('importer').hidden=!exp();let e=exp()
+$('ex').textContent='实验库  '+db.experiments.length;$('ru').textContent='准则库  '+db.rules.length
+$('ex').className=e?'chosen':'';$('ru').className=e?'':'chosen'
+$('add').textContent='＋ 新建'+nameOf();$('status').hidden=!e
+let scope=directory(projectBar(e),e)
+let rows=(e?scope:db.rules).filter(x=>(!e||(!$('status').value||x.status===$('status').value))&&$('q').value.trim().toLowerCase().split(/\s+/).every(w=>Object.keys(x).filter(k=>!k.startsWith('img_')).map(k=>x[k]).join(' ').toLowerCase().includes(w)))
+$('total').textContent='找到 '+rows.length+' 条'+nameOf();if(!rows.includes(current))current=rows[0]
+$('list').replaceChildren()
+for(let x of rows){let b=document.createElement('button');b.className=current===x?'chosen':'';b.innerHTML='<b>'+esc(x.title)+'</b><small>'+esc(e?trail(x).slice(1).join(' / ')+' · '+x.status:x.body.slice(0,38)+'…')+'</small>';b.onclick=()=>{current=x;render()};$('list').append(b)}
+let x=current,d=$('detail')
+if(!x){d.innerHTML=e&&path[1]==='洪水变化检测'&&!scope.length?'<div class=empty><h2>洪水变化检测</h2><p>该方向暂无实验。新建时会自动填入所选方向。</p><button class=primary onclick="edit()">新建实验</button></div>':db[mode].length?'没有匹配项，请调整搜索或筛选条件。':'<div class=empty><h2>从第一条'+nameOf()+'开始</h2><p>同一研究方向下可以保存多个实验。每次运行追加一条记录，汇报时选择准则，生成给 GPT 的任务说明。</p><button class=primary onclick="edit()">新建'+nameOf()+'</button></div>';return}
+d.innerHTML='<h2>'+esc(x.title)+'</h2><div class=line>'+(e?'<span class=tag>'+esc(x.status)+'</span>'+esc([x.project,...trail(x)].filter(Boolean).join(' › ')):'')+'<small>'+esc(x.updated||'预置模板，可编辑')+'</small></div><hr><div class=line><button class=primary onclick="compose()">生成 GPT 指令</button>'+(e?'<button onclick="appendLog()">追加记录</button>':'<button onclick="copyText(current.body)">复制准则</button>')+'<button onclick="edit(current)">编辑</button><button onclick="edit(current,true)">复制为新'+nameOf()+'</button><i></i><button class=danger onclick="removeRow()">移入回收站</button></div>'+Object.keys(labels).slice(7).filter(k=>x[k]).map(k=>'<h3>'+labels[k]+'</h3><div class=rich>'+rich(x[k],x)+'</div>').join('')
+}
+async function save(data,id,message='已保存到本机'){
+if(busy)return;if(new Blob([JSON.stringify(data)]).size>19900000)return alert('资料库接近 20 MB，请减少图片或改用路径。');busy=true
+try{let r=await fetch('/api',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)})
+if(!r.ok)throw Error(r.status===409?'其他窗口已修改数据，请先复制未保存内容，再刷新页面。':'保存失败，请检查文件权限、大小和格式。')
+db=await r.json();$('modal').close();switchTo(mode);current=db[mode].find(x=>x.id===id);if(exp()&&current)path=trail(current);render();toast(message)
+}catch(err){alert(err.message)}finally{busy=false}}
+function put(x){x.updated=date();save({...db,[mode]:[x,...db[mode].filter(y=>y.id!==x.id)]},x.id)}
+
+function validEntry(t){
+ return t&&['experiments','rules'].includes(t.kind)&&typeof t.label==='string'&&typeof t.time==='string'&&Array.isArray(t.items)&&t.items.length>0&&t.items.every(x=>x&&x.id&&x.title&&Object.values(x).every(v=>typeof v==='string')&&(t.kind!=='rules'||x.body))&&new Set(t.items.map(x=>x.id)).size===t.items.length
+}
+function recycle(kind,items,label){
+ let entry={kind,items,label,time:date()}
+ save({...db,[kind]:db[kind].filter(x=>!items.includes(x)),trash:[entry,...(db.trash||[])]},null,'已移入回收站，可在页面顶部恢复')
+}
+function removeProject(p){
+ let own=db.experiments.filter(x=>x.project===p),linked=db.experiments.filter(x=>x.project!==p&&splitProjects(x).includes(p))
+ if(linked.length){
+ show('项目仍有关联','<p>其他项目的以下实验仍关联「'+esc(p)+'」。请先编辑这些实验的关联项目，再删除此项目。</p>'+linked.map(x=>'<p>'+esc(x.project)+' / '+esc(x.title)+'</p>').join(''),()=>$('modal').close(),'知道了');return}
+ if(!own.length)return
+ let shared=own.filter(x=>splitProjects(x).length).length
+ show('删除项目「'+esc(p)+'」','<p>将整个项目的 <b>'+own.length+' 条实验</b> 移入回收站，包括当前筛选未显示的实验。可整批恢复，磁盘上的代码、数据和权重文件不受影响。</p>'+(shared?'<p class=danger>其中 '+shared+' 条也会从关联项目的视图中消失。</p>':'')+'<details><summary>查看涉及的实验</summary>'+own.map(x=>'<p>'+esc(x.title)+'</p>').join('')+'</details><label>输入项目名「'+esc(p)+'」确认<input id=confirmProject autocomplete=off></label>',()=>{
+ if($('confirmProject').value===p)recycle('experiments',own,'项目 · '+p)
+ },'移入回收站')
+ $('ok').className='danger';$('ok').disabled=true
+ $('confirmProject').oninput=()=>{$('ok').disabled=$('confirmProject').value!==p}
+}
+function removeRow(){
+ let x=current,k=mode,label=nameOf()+' · '+x.title
+ let last=exp()&&x.project&&!db.experiments.some(y=>y!==x&&(y.project===x.project||splitProjects(y).includes(x.project)))
+ show('移入回收站？','<p>'+esc(label)+'</p>'+(exp()?'<p>'+esc([x.project,...trail(x)].join(' › '))+'</p>':'')+(last?'<p class=danger>这是「'+esc(x.project)+'」的最后一条实验。项目卡片会一同消失，恢复实验后会重新显示。</p>':'')+(exp()&&splitProjects(x).length?'<p>关联项目中也将不再显示这条实验。</p>':'')+'<p>可从回收站恢复。不会删除原始文件。</p>',()=>recycle(k,[x],label),'确认移入回收站')
+ $('ok').className='danger'
+}
+function openBin(){
+ let trash=db.trash||[]
+ show('回收站',trash.length?'<p>按删除时间排列。恢复只会添加选中的记录，其他修改会保留。</p>':'<p>回收站为空。</p>',()=>$('modal').close(),'关闭')
+ for(let t of trash){
+ let row=document.createElement('div');row.innerHTML='<hr><div class=line><b>'+esc(t.label)+'</b><i></i><button type=button>恢复</button></div><small>'+esc(t.time)+' · '+t.items.length+' 条</small><details><summary>查看内容</summary>'+t.items.map(x=>'<p>'+esc([x.project,x.title].filter(Boolean).join(' / '))+'</p>').join('')+'</details>'
+ row.querySelector('button').onclick=()=>{
+ let k=t.kind
+ if(db[k].some(y=>t.items.some(x=>x.id===y.id||x.title===y.title&&(k==='rules'||(x.project===y.project&&JSON.stringify(trail(x))===JSON.stringify(trail(y)))))))return alert('存在同名或相同编号的记录。为避免覆盖，未执行恢复。请先检查现有记录。')
+ save({...db,[k]:[...t.items,...db[k]],trash:trash.filter(v=>v!==t)},null,'已恢复 '+t.items.length+' 条记录')
+ }
+ $('fields').append(row)
+ }
+}
+function show(title,html,fn,ok='保存'){
+$('fields').innerHTML='<h2>'+title+'</h2>'+html;$('ok').disabled=false;$('ok').hidden=false;$('ok').className='primary';$('ok').textContent=ok;$('form').onsubmit=ev=>{ev.preventDefault();fn()};$('modal').showModal();$('modal').scrollTop=0}
+function area(id,label,value='',n=3){return '<label>'+label+'<textarea id="'+id+'" rows="'+n+'">'+esc(value)+'</textarea></label>'}
+function edit(src,dup=false){
+let x=src?{...src}:exp()?{status:'计划中',project:suggestProject(),domain:path[0],branch:path[1],topic:path[2]}:{}
+if(!exp())delete x.status
+if(dup){delete x.id;if(exp())x.interaction="";x.title+='（副本）';if(exp())Object.assign(x,{status:'计划中',log:'',summary:'',result:'',next:''})}
+let keys=exp()?Object.keys(labels).slice(0,-1).filter(k=>k!=='group'):['title','body']
+show((src&&!dup?'编辑':'新建')+nameOf(),keys.map(k=>k==='status'?'<label>状态<select id=fstatus>'+$('status').innerHTML.split('</option>').slice(1).join('</option>')+'</select></label>':['title','domain','branch','topic','project'].includes(k)?'<label>'+(k==='title'?nameOf()+'名称 *':labels[k])+'<input id=f'+k+' value="'+esc(x[k])+'"></label>':area('f'+k,labels[k],x[k],k==='body'?12:3)).join(''),()=>{
+for(let k of keys)x[k]=$('f'+k).value.trim()
+if(exp()){x.group||=x.topic||x.branch||x.domain||'待归类';if((x.branch&&!x.domain)||(x.topic&&!x.branch))return alert('请从一级方向开始逐级填写。')}if(!x.title||(!exp()&&!x.body))return alert('请填写名称及准则正文（如适用）')
+for(let k of Object.keys(x))if(k.startsWith('img_')&&!x.body?.includes('('+k+')'))delete x[k];x.id ||= crypto.randomUUID();put(x)})
+if(exp()){$('fstatus').value=x.status;choices('project',projects());editLevels()}else editor(x)}
+function appendLog(){show('追加实验记录',area('entry','本次改动、运行参数、指标、异常和下一步','',9),()=>{let t=$('entry').value.trim();if(t)put({...current,log:date()+'\n'+t+'\n\n'+(current.log||'')})})}
+async function copyText(t){try{await navigator.clipboard.writeText(t);if($('modal').open)$('modal').close();toast('已复制，可粘贴到 GPT')}catch{alert('请手动选中并复制正文')}}
+function compose(){
+let other=exp()?db.rules:db.experiments
+show('生成 GPT 指令','<label>'+(exp()?'选择准则':'关联实验')+'<select id=other><option value="">无</option>'+other.map((x,i)=>'<option value="'+i+'">'+esc([x.project,...trail(x),x.title].filter(Boolean).join(' / '))+'</option>').join('')+'</select></label>'+area('extra','本次任务或补充要求','',2)+area('out','预览与删改 · 复制前请检查敏感信息','',11)+'<small>只复制文字和表格。图片与本地文件需另行上传。</small>',()=>copyText($('out').value),'复制指令')
+function update(){let o=other[$('other').value],r=exp()?o:current,x=exp()?current:o
+$('out').value=[$('extra').value,r&&'请遵循以下准则完成「'+r.title+'」\n'+r.body.replace(/\!\[([^\]]*)\]\(img_[\w-]+\)/g,'【参考图：$1，请另附】'),x&&Object.keys(labels).filter(k=>x[k]).map(k=>labels[k]+'：'+x[k]).join('\n'),'请标明缺失信息，不要假设已读取本地文件。'].filter(Boolean).join('\n\n')}
+if(exp()&&other.length)$('other').value='0'
+$('other').onchange=$('extra').oninput=update;update()}
+function backup(){let a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(db,null,2)]));a.download='research-'+Date.now()+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000)}
+$('file').onchange=async ev=>{let f=ev.target.files[0];ev.target.value='';if(!f)return
+try{let d=JSON.parse(await f.text());for(let k of ['rules','experiments'])if(!Array.isArray(d[k])||!d[k].every(x=>x.id&&x.title&&Object.values(x).every(v=>typeof v==='string')&&(k!=='rules'||x.body))||new Set(d[k].map(x=>x.id)).size!==d[k].length)throw Error()
+if(d.trash!==undefined&&(!Array.isArray(d.trash)||!d.trash.every(validEntry)))throw Error();if(confirm('用备份中的 '+d.experiments.length+' 个实验和 '+d.rules.length+' 条准则覆盖当前资料？'))save({...d,revision:db.revision})}catch{alert('备份格式错误')}}
+const splitProjects=x=>(x.partners||'').split(/[,，、\n]/).map(s=>s.trim()).filter(Boolean)
+const projects=()=>[...new Set(db.experiments.flatMap(x=>[x.project,...splitProjects(x)]).filter(Boolean))]
+let path=[]
+const levels=['domain','branch','topic'],levelNames=['一级方向','二级方向','三级方向']
+const trail=x=>[x.domain||'待归类',x.branch||'待归类',x.topic||x.group||'待归类']
+function suggestProject(){
+ if(project&&project!=='*')return project
+ let set=new Set(db.experiments.filter(x=>path[0]===trail(x)[0]).map(x=>x.project))
+ return set.size===1?[...set][0]:''
+}
+function directory(rows,e){
+ let box=$('tree');box.hidden=!e;box.replaceChildren();if(!e)return rows
+ for(let i=0;i<3;i++){
+  let line=document.createElement('div');line.className='level'
+  line.innerHTML='<strong>'+levelNames[i]+'</strong><div class=line></div>';box.append(line)
+  let options=line.lastElementChild
+  if(i>path.length){options.innerHTML='<small>请先选择'+levelNames[i-1]+'</small>';continue}
+  let counts=new Map()
+  for(let x of rows){let k=trail(x)[i];counts.set(k,1+(counts.get(k)||0))}
+  if(i===1&&path[0]==='变化检测'&&!counts.has('洪水变化检测'))counts.set('洪水变化检测',0)
+  if(path[i]&&!counts.has(path[i]))path=path.slice(0,i)
+  for(let [val,n] of [['',rows.length],...[...counts].sort((a,b)=>b[1]-a[1]||a[0].localeCompare(b[0],'zh'))]){
+   let b=document.createElement('button');b.innerHTML=esc(val||'全部')+'<span>'+n+'</span>';b.dataset.value=val
+   b.className=(path[i]||'')===val?'chosen':'';b.setAttribute('aria-pressed',String(!!b.className))
+   b.onclick=()=>{path=path.slice(0,i);if(val)path.push(val);current=null;render()};options.append(b)
+  }
+  if(path[i])rows=rows.filter(x=>trail(x)[i]===path[i])
+ }
+ return rows
+}
+function editLevels(){
+ function sync(){
+  let rows=db.experiments
+  levels.forEach((k,i)=>{
+   let list=$('choices'+k),vals=new Set(rows.map(x=>trail(x)[i]))
+   if(i===1&&$('fdomain').value==='变化检测')vals.add('洪水变化检测')
+   list.replaceChildren(...[...vals].map(v=>new Option(v,v)))
+   let val=$('f'+k).value.trim()
+   if(val)rows=rows.filter(x=>trail(x)[i]===val)
+  })
+ }
+ levels.forEach((k,i)=>{choices(k,[]);let f=$('f'+k);f.placeholder='可选择已有方向，或输入新名称';f.oninput=()=>{for(let child of levels.slice(i+1))$('f'+child).value='';sync()}})
+ sync()
+}
+function projectBar(e){
+ let box=$('projects');box.replaceChildren();if(!e)return []
+ let scope=db.experiments
+ for(let [key,title] of [['','全部项目'],...projects().map(p=>[p,p]),['*','跨项目协作']]){
+ let rows=db.experiments.filter(x=>!key||(key==='*'?splitProjects(x).length:x.project===key||splitProjects(x).includes(key)))
+ let b=document.createElement('button');b.innerHTML=esc(title)+'<small>'+new Set(rows.map(x=>trail(x)[0])).size+' 个大类 · '+rows.length+' 项实验</small>'
+ if(project===key){b.className='chosen';scope=rows}
+ b.onclick=()=>{switchTo('experiments');project=key;render()};box.append(b)}
+ if(project&&project!=='*'&&projects().includes(project)){
+ let del=document.createElement('button');del.className='danger';del.style.marginLeft='auto';del.textContent='删除项目';del.onclick=()=>removeProject(project);box.append(del)}
+ return scope
+}
+function choices(k,values){
+ $('f'+k).setAttribute('list','choices'+k)
+ $('fields').insertAdjacentHTML('beforeend','<datalist id="choices'+k+'">'+[...new Set(values.filter(Boolean))].map(v=>'<option value="'+esc(v)+'"></option>').join('')+'</datalist>')
+}
+function rich(text,x){
+ let out=[],lines=text.split(/\r?\n/),cells=s=>s.trim().slice(1,-1).split('|').map(t=>t.trim())
+ for(let i=0;i<lines.length;){
+ let line=lines[i++],m=line.trim().match(/^!\[([^\]]*)\]\((img_[\w-]+)\)$/)
+ if(m&&/^data:image\/webp;base64,[a-zA-Z0-9+/=]+$/.test(x[m[2]]||'')){out.push('<img alt="'+esc(m[1])+'" src="'+x[m[2]]+'"><center>'+esc(m[1])+'</center>');continue}
+ if(/^\|.*\|$/.test(line.trim())&&/^\s*\|(?:\s*:?-{3,}:?\s*\|)+\s*$/.test(lines[i]||'')){
+ let tr=(s,k)=>'<tr>'+cells(s).map(t=>'<'+k+'>'+esc(t)+'</'+k+'>').join('')+'</tr>'
+ out.push('<table>'+tr(line,'th'));i++
+ while(i<lines.length&&/^\s*\|.*\|\s*$/.test(lines[i]))out.push(tr(lines[i++],'td'))
+ out.push('</table>');continue}
+ if(/^#{1,3} /.test(line))out.push('<h3>'+esc(line.replace(/^#+ /,''))+'</h3>')
+ else out.push('<div style="white-space:pre-wrap">'+(esc(line)||'<br>')+'</div>')
+ }return out.join('')
+}
+function editor(x){
+ let t=$('fbody')
+ t.parentElement.insertAdjacentHTML('beforebegin','<div class=tools><button type=button id=photo>插入图片</button><button type=button id=table>插入表格</button><button type=button id=preview>预览排版</button><input hidden type=file id=pic accept="image/png,image/jpeg,image/webp"><small id=count></small></div><small>可粘贴截图或 Excel 单元格。用 ## 加空格写小标题。图片会压缩，删除整行图片标记即可移除。</small>')
+ t.parentElement.insertAdjacentHTML('afterend','<div class=rich id=rendered hidden></div>')
+ let count=()=>$('count').textContent=t.value.length+' 字符 · 全库上限 20 MB（含图片）'
+ count();t.oninput=count
+ function insert(s){if($('rendered').hidden===false)$('preview').click();t.setRangeText('\n'+s+'\n',t.selectionStart,t.selectionEnd,'end');t.focus();count()}
+ $('preview').onclick=()=>{let on=$('rendered').hidden;$('rendered').hidden=!on;t.parentElement.hidden=on;t.parentElement.style.display=on?'none':'block';$('preview').textContent=on?'返回编辑':'预览排版';if(on)$('rendered').innerHTML=rich(t.value,x)}
+ function table(s){let rows=s.trimEnd().split(/\r?\n/).map(row=>row.replaceAll('|','｜').split('\t'));rows.splice(1,0,rows[0].map(()=>'---'));insert(rows.map(r=>'| '+r.join(' | ')+' |').join('\n'))}
+ $('table').onclick=()=>table('项目\t要求\t说明\n示例\t填写要求\t补充说明')
+ async function picture(f){
+ if(!f)return
+ $('ok').disabled=true
+ try{let img=await createImageBitmap(f),c=document.createElement('canvas'),scale=Math.min(1,2200/Math.max(img.width,img.height))
+ c.width=Math.max(1,img.width*scale);c.height=Math.max(1,img.height*scale);c.getContext('2d').drawImage(img,0,0,c.width,c.height);img.close()
+ if(!t.isConnected)return
+ let k='img_'+crypto.randomUUID();x[k]=c.toDataURL('image/webp',.9);insert('!['+f.name.replace(/[\]\r\n]/g,'')+']('+k+')')
+ }catch{alert('图片读取失败，请使用 PNG、JPEG 或 WebP。')}finally{$('ok').disabled=false}}
+ $('photo').onclick=()=>$('pic').click();$('pic').onchange=ev=>{picture(ev.target.files[0]);ev.target.value=''}
+ t.onpaste=ev=>{let f=ev.clipboardData.files[0],s=ev.clipboardData.getData('text/plain');if(s.includes('\t')){ev.preventDefault();table(s)}else if(f){ev.preventDefault();picture(f)}}
+}
+function importBox(){
+ let instruction='请将我接下来提供的研究材料整理成研记可导入的 JSON 数组。只输出数组，一项实验一个对象，所有字段都是字符串。已有项目与方向：'+JSON.stringify([...new Set(db.experiments.map(x=>[x.project,...trail(x)].join(' / ')))])+'。优先复用已有名称，也可新建。结构如下：'+JSON.stringify({project:'主项目',domain:'一级研究大类',branch:'二级细分任务',topic:'三级实验系列',title:'具体实验名称',status:'计划中',aim:'目的',config:'原始配置与命令',code:'代码路径及版本',result:'结果路径',summary:'已验证结论',next:'下一步',log:'日期与过程',partners:'关联项目名，多个用逗号分隔',interaction:'交接日期、输入输出、来源版本、依赖关系'})+'。project、domain、branch、topic、title 必填，无法归类写待确认。status 只能是计划中、进行中、已完成、已暂停。没有依据的可选字段留空，严禁编造数据或路径。跨项目实验只写一条，使用 partners 关联。同方向已有同名实验将跳过，不要改名重复创建。'
+ show('AI 整理入库','<p>① 将整理说明和原始笔记一起发给 AI。说明包含当前项目和方向名称。</p><button type=button id=copyGuide>复制整理说明</button><p>② 粘贴返回的 JSON 数组，或选择 JSON 文件。只新增实验，同项目同方向的同名记录会跳过。</p><input id=jsonfile type=file accept=".json">'+area('batch','待导入内容','',8)+'<div id=review></div>',()=>{
+ try{
+ let rows=JSON.parse($('batch').value.trim().replace(/^```(?:json)?/i,'').replace(/```$/,'').trim())
+ if(!Array.isArray(rows)||!rows.length)throw Error('需要非空数组')
+ let key=x=>JSON.stringify([x.project,...trail(x),x.title].map(t=>(t||'').trim().toLowerCase())),seen=new Set(db.experiments.map(key)),added=[],skipped=[]
+ rows.forEach((raw,i)=>{
+ if(!raw||Object.entries(raw).some(([k,v])=>!Object.hasOwn(labels,k)||k==='body'||typeof v!=='string'))throw Error('第 '+(i+1)+' 项字段名或类型错误')
+ let x=Object.fromEntries(Object.entries(raw).map(([k,v])=>[k,v.trim()]));x.status||='计划中'
+ if(exp()){x.group||=x.topic||x.branch||x.domain||'待归类';if((x.branch&&!x.domain)||(x.topic&&!x.branch))return alert('请从一级方向开始逐级填写。')}x.group||=x.topic;if((x.domain||x.branch||x.topic)&&!(x.domain&&x.branch&&x.topic))throw Error('请完整填写三级方向');if(!x.title||!x.group||!x.project||!['计划中','进行中','已完成','已暂停'].includes(x.status))throw Error('第 '+(i+1)+' 项缺少项目、方向、名称或状态无效')
+ if(seen.has(key(x))||(!x.domain&&db.experiments.some(y=>[y.project,y.group,y.title].join('|').toLowerCase()===[x.project,x.group,x.title].join('|').toLowerCase())))skipped.push(x.title)
+ else{seen.add(key(x));added.push({...x,id:crypto.randomUUID(),updated:date()})}
+ })
+ if($('ok').textContent==='确认新增'&&added.length){save({...db,experiments:[...added,...db.experiments]},added[0].id);return}
+ $('review').innerHTML='<h3>新增 '+added.length+' 项 · 跳过 '+skipped.length+' 项</h3>'+esc(skipped.join('、'))+added.map(x=>'<details><summary>'+esc([x.project,...trail(x),x.title].join(' / '))+'</summary><pre>'+esc(Object.keys(labels).filter(k=>x[k]).map(k=>labels[k]+'：'+x[k]).join('\n'))+'</pre></details>').join('')
+ if(added.length)$('ok').textContent='确认新增';$('review').scrollIntoView()
+ }catch(err){alert('无法导入：'+err.message)}
+ },'预览入库')
+ $('copyGuide').onclick=async()=>{try{await navigator.clipboard.writeText(instruction);$('copyGuide').textContent='已复制整理说明'}catch{prompt('复制整理说明',instruction)}}
+ $('batch').oninput=()=>{$('review').innerHTML='';$('ok').textContent='预览入库'}
+ $('jsonfile').onchange=async ev=>{if(ev.target.files[0]){$('batch').value=await ev.target.files[0].text();$('batch').oninput()}}
+}
+
+fetch('/api').then(r=>r.json()).then(d=>{db=d;render()}).catch(()=>$('detail').textContent='读取失败，请通过 Start.bat 启动并检查数据文件。')
+</script></html>
+
